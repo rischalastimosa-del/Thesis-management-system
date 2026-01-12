@@ -8,7 +8,8 @@ def create_app():
     # Initialize Flask with the centralized static configuration
     app = Flask(__name__, 
                 static_folder=Config.STATIC_DIR, 
-                static_url_path='/static')
+                static_url_path='/static',
+                template_folder=Config.TEMPLATES_DIR)
     
     CORS(app)
 

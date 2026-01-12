@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARCHERS.CAP - Register</title>
+    <!-- We link to the specific Register CSS which inherits from Login CSS style -->
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            /* Using the same background logic as login */
+            background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.3)),
+                url('campus_background.jpg') no-repeat center center fixed;
+            background-size: cover;
+            min-height: 100vh;
+            /* Changed to min-height to handle taller form */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px 0;
+            /* Add padding for smaller screens */
+        }
+
+        .login-container {
+            width: 100%;
+            max-width: 700px;
+            /* Slightly wider than login for the register form */
+            text-align: center;
+        }
+
+        /* Header Styles */
+        .login-header {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 20px;
+            color: white;
+        }
+
+        .logo {
+            width: 80px;
+            height: auto;
+            margin-right: 15px;
+        }
+
+        .title-text h1 {
+            font-size: 2rem;
+            letter-spacing: 2px;
+        }
+
+        .title-text hr {
+            border: 0.5px solid white;
+            margin: 5px 0;
+        }
+
+        /* Card Styles */
+        .login-card {
+            background: rgba(40, 40, 40, 0.85);
+            padding: 40px;
+            border-radius: 8px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        .input-group {
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .input-group label {
+            color: white;
+            width: 130px;
+            /* Increased width to accommodate 'Department' */
+            text-align: right;
+            margin-right: 20px;
+            font-size: 0.9rem;
+        }
+
+        .input-group input,
+        .input-group select {
+            flex: 1;
+            padding: 10px 15px;
+            border-radius: 8px;
+            border: none;
+            background-color: #e0e0e0;
+            outline: none;
+            font-size: 0.9rem;
+            height: 40px;
+            /* Ensure inputs and selects are same height */
+        }
+
+        /* Button Styles */
+        .btn-login {
+            background-color: #006b3d;
+            color: white;
+            border: none;
+            padding: 10px 40px;
+            border-radius: 5px;
+            font-size: 1rem;
+            cursor: pointer;
+            margin-bottom: 20px;
+            transition: background 0.3s;
+            width: 100%;
+            /* Make button full width for register */
+            max-width: 200px;
+        }
+
+        .btn-login:hover {
+            background-color: #00854c;
+        }
+
+        /* Footer Links */
+        .help-links {
+            font-size: 1rem;
+            color: #ccc;
+            margin-bottom: 15px;
+        }
+
+        .help-links a {
+            color: #4caf50;
+            /* Green for the Login link */
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .help-links a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="login-container register-container">
+        <!-- Header Section (Same as Login) -->
+        <header class="login-header">
+            <img src="dlsu_logo.jpg"
+                onerror="this.onerror=null;this.src='../images/dlsu_logo.svg'" alt="DLSU Logo" class="logo">
+            <div class="title-text">
+                <h1>ARCHERS.CAP</h1>
+                <hr>
+                <p>Thesis Management System</p>
+            </div>
+        </header>
+
+        <!-- Register Card -->
+        <div class="login-card register-card">
+            <!-- Ensure the action points to your register route in Flask -->
+            <form id="register-form" action="/auth/register" method="POST">
+
+                <div class="input-group">
+                    <label for="firstname">Firstname:</label>
+                    <input type="text" id="firstname" name="firstname" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="lastname">Lastname:</label>
+                    <input type="text" id="lastname" name="lastname" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="email">Email:</label>
+                    <input type="email" id="email" name="email" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="password">Password:</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="department">Department:</label>
+                    <select id="department" name="department" required>
+                        <option value="" disabled selected>Select Department</option>
+                        <option value="IT">Information Technology</option>
+                        <option value="ST">Software Technology</option>
+                        <option value="CT">Computer Technology</option>
+                    </select>
+                </div>
+
+                <div class="input-group">
+                    <label for="role">Role:</label>
+                    <select id="role" name="role" required onchange="toggleCourse()">
+                        <option value="" disabled selected>Select Role</option>
+                        <option value="coordinator">Thesis Coordinator</option>
+                        <option value="faculty">Faculty</option>
+                        <option value="student">Student</option>
+                    </select>
+                </div>
+
+                <!-- Hidden Course Dropdown -->
+                <div class="input-group" id="course-group" style="display: none;">
+                    <label for="course">Course:</label>
+                    <select id="course" name="course">
+                        <option value="" disabled selected>Select Course</option>
+                        <option value="BSIT">BS Information Technology</option>
+                        <option value="BSIS">BS Information Systems</option>
+                        <option value="BSCS">BS Computer Science</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn-login btn-register">Register</button>
+            </form>
+
+            <div class="login-footer">
+                <div class="help-links">
+                    <span>Already have an account? <a href="/" class="register-link">Login</a></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script to handle the Course Dropdown Logic -->
+    <script>
+        function toggleCourse() {
+            const roleSelect = document.getElementById('role');
+            const courseGroup = document.getElementById('course-group');
+            const courseSelect = document.getElementById('course');
+
+            if (roleSelect.value === 'student') {
+                courseGroup.style.display = 'flex';
+                courseSelect.setAttribute('required', 'required');
+            } else {
+                courseGroup.style.display = 'none';
+                courseSelect.removeAttribute('required');
+                courseSelect.value = "";
+            }
+        }
+    </script>
+    <script src="/static/js/auth.js"></script>
+</body>
+
+</html>

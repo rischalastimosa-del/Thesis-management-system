@@ -57,10 +57,13 @@ def register():
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
-    data = request.get_json()
-    user = UserAccount.query.filter_by(email=data.get('email')).first()
+    # Accept JSON or form-encoded bodies
+    data = request.get_json(silent=True) or request.form.to_dict()
+    email = data.get('email') or data.get('username')
+    password = data.get('password')
+    user = UserAccount.query.filter_by(email=email).first()
     
-    if user and check_password_hash(user.password, data.get('password')):
+    if user and check_password_hash(user.password, password):
         role_name = user.roles[0].role_name if user.roles else "user"
         token = create_access_token(identity={"id": user.user_id, "role": role_name})
         print(f"[LOGIN] Success: User {user.email} authenticated.")

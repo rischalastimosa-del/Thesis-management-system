@@ -43,23 +43,69 @@ def seed_roles(app):
             print(f"[DB-UTILS] Error during seeding: {e}")
 
 def prompt_super_admin(app):
-    """Prompts terminal for Super Admin if no users exist."""
+    """Creates a Super Admin if no users exist.
+
+    Behavior:
+    - If ADMIN_EMAIL and ADMIN_PASSWORD env vars are set, create admin automatically.
+    - If running in an interactive terminal (TTY), prompt the user for credentials.
+    - If non-interactive and no env vars present, skip prompting to avoid blocking service startup.
+    """
+    import sys
+
     with app.app_context():
         if UserAccount.query.first() is None:
+            # 1) Try environment-driven creation
+            admin_email = os.getenv('ADMIN_EMAIL')
+            admin_password = os.getenv('ADMIN_PASSWORD')
+
+            if admin_email and admin_password:
+                print("[DB-UTILS] Creating Super Admin from environment variables.")
+                try:
+                    admin_role = Role.query.filter_by(role_name='admin').first()
+
+                    new_admin = UserAccount(
+                        username=admin_email,
+                        email=admin_email,
+                        password=generate_password_hash(admin_password),
+                        first_name="Super",
+                        last_name="Admin",
+                        status='active'
+                    )
+
+                    if admin_role:
+                        new_admin.roles.append(admin_role)
+                        print(f"[DB-UTILS] Linked user to role: {admin_role.role_name}")
+                    else:
+                        print("[DB-UTILS] Warning: Admin role not found in database!")
+
+                    db.session.add(new_admin)
+                    db.session.commit()
+                    print("\n[SUCCESS] Super Admin account created from environment variables!")
+                    print("="*50 + "\n")
+                except Exception as e:
+                    db.session.rollback()
+                    print(f"\n[ERROR] Failed to create admin from env vars: {e}")
+                return
+
+            # 2) If not interactive, skip prompting to avoid blocking (e.g., in CI or run.bat)
+            if not sys.stdin.isatty():
+                print("[DB-UTILS] Non-interactive environment detected; skipping Super Admin prompt.")
+                return
+
+            # 3) Interactive prompt fallback
             print("\n" + "="*50)
             print("  NO USERS DETECTED - INITIAL SETUP REQUIRED")
             print("="*50)
-            
+
             email = input("Enter Admin Email: ").strip()
             while not email:
                 email = input("Email cannot be empty: ").strip()
-            
+
             password = getpass.getpass("Enter Admin Password: ")
-            
+
             try:
-                # This will now work because seeding succeeded
                 admin_role = Role.query.filter_by(role_name='admin').first()
-                
+
                 new_admin = UserAccount(
                     username=email,
                     email=email,
@@ -68,13 +114,13 @@ def prompt_super_admin(app):
                     last_name="Admin",
                     status='active'
                 )
-                
+
                 if admin_role:
                     new_admin.roles.append(admin_role)
                     print(f"[DB-UTILS] Linked user to role: {admin_role.role_name}")
                 else:
                     print("[DB-UTILS] Warning: Admin role not found in database!")
-                
+
                 db.session.add(new_admin)
                 db.session.commit()
                 print("\n[SUCCESS] Super Admin account created!")

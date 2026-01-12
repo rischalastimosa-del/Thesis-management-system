@@ -19,6 +19,12 @@ def create_app():
     # Register Blueprints
     app.register_blueprint(auth_bp)
 
+    # Simple root redirect to the Gateway UI
+    @app.route('/')
+    def root():
+        from flask import redirect
+        return redirect('http://127.0.0.1:5000/')
+
     # Modular DB Initialization & Seeding
     initialize_database(app)
     seed_roles(app)
