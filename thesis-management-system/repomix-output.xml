@@ -1,0 +1,1415 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+api-gateway/app.py
+api-gateway/config.py
+api-gateway/requirements.txt
+api-gateway/routes/auth_routes.py
+api-gateway/routes/document_routes.py
+api-gateway/routes/evaluation_routes.py
+api-gateway/routes/group_routes.py
+api-gateway/routes/report_routes.py
+frontend/index.html
+frontend/static/css/style.css
+frontend/static/js/auth.js
+frontend/static/js/documents.js
+frontend/static/js/groups.js
+frontend/static/test.txt
+frontend/templates/dashboard.html
+frontend/templates/evaluations.html
+frontend/templates/login.html
+frontend/templates/reports.html
+frontend/templates/submissions.html
+Makefile
+run_all.bat
+run.bat
+run.sh
+scripts/orchestrator.py
+services/analytics-service/app.py
+services/analytics-service/config.py
+services/analytics-service/database/schema.sql
+services/analytics-service/README.md
+services/analytics-service/requirements.txt
+services/auth-service/app.py
+services/auth-service/config.py
+services/auth-service/database/db_utils.py
+services/auth-service/database/schema.sql
+services/auth-service/database/seed_data.sql
+services/auth-service/models/user.py
+services/auth-service/README.md
+services/auth-service/requirements.txt
+services/auth-service/routes/auth_routes.py
+services/document-service/app.py
+services/document-service/config.py
+services/document-service/database/schema.sql
+services/document-service/models/document.py
+services/document-service/models/submission.py
+services/document-service/README.md
+services/document-service/requirements.txt
+services/document-service/routes/upload_routes.py
+services/document-service/routes/version_routes.py
+services/document-service/routes/workflow_routes.py
+services/document-service/services/deadline_checker.py
+services/document-service/services/file_storage_service.py
+services/document-service/services/google_drive_service.py
+services/evaluation-service/app.py
+services/evaluation-service/config.py
+services/evaluation-service/database/schema.sql
+services/evaluation-service/README.md
+services/evaluation-service/requirements.txt
+services/group-service/app.py
+services/group-service/config.py
+services/group-service/database/schema.sql
+services/group-service/README.md
+services/group-service/requirements.txt
+services/reporting-service/app.py
+services/reporting-service/config.py
+services/reporting-service/database/schema.sql
+services/reporting-service/README.md
+services/reporting-service/requirements.txt
+setup.ps1
+setup.sh
+shared/auth/__init__.py
+shared/auth/jwt_utils.py
+shared/schemas/__init__.py
+shared/utils/__init__.py
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="api-gateway/app.py">
+# api-gateway/app.py
+from flask import Flask, jsonify
+from flask_cors import CORS
+from config import Config
+from routes.auth_routes import auth_ui_bp
+
+def create_app():
+    # Initialize Flask with the centralized static configuration
+    app = Flask(__name__, 
+                static_folder=Config.STATIC_DIR, 
+                static_url_path='/static')
+    
+    CORS(app)
+
+    # Register Blueprints (UI and Proxy Logic)
+    app.register_blueprint(auth_ui_bp)
+
+    # Simple Gateway Health Check
+    @app.route('/gateway/status')
+    def status():
+        return jsonify({
+            "status": "API Gateway Online",
+            "static_folder": Config.STATIC_DIR,
+            "auth_service": Config.AUTH_SERVICE_URL
+        })
+
+    return app
+
+app = create_app()
+
+if __name__ == '__main__':
+    print("\n" + "="*50)
+    print("THESIS MANAGEMENT SYSTEM GATEWAY")
+    print(f"Static Files: {Config.STATIC_DIR}")
+    print(f"Auth Service: {Config.AUTH_SERVICE_URL}")
+    print("="*50 + "\n")
+    
+    app.run(port=Config.PORT, debug=Config.DEBUG, use_reloader=False)
+</file>
+
+<file path="api-gateway/config.py">
+# api-gateway/config.py
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+class Config:
+    # Basic Pathing
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    ROOT_DIR = os.path.dirname(BASE_DIR)
+    
+    # Frontend Paths
+    STATIC_DIR = os.path.join(ROOT_DIR, 'frontend', 'static')
+    TEMPLATES_DIR = os.path.join(ROOT_DIR, 'frontend', 'templates')
+    
+    # Service Mapping
+    AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL", "http://127.0.0.1:5001")
+    
+    # Gateway Settings
+    PORT = int(os.getenv("GATEWAY_PORT", 5000))
+    DEBUG = True
+</file>
+
+<file path="api-gateway/requirements.txt">
+
+</file>
+
+<file path="api-gateway/routes/auth_routes.py">
+# api-gateway/routes/auth_routes.py
+import requests
+from flask import Blueprint, request, jsonify, send_from_directory
+from config import Config
+
+# This blueprint handles all Auth-related UI and API Proxying
+auth_ui_bp = Blueprint('auth_ui', __name__)
+
+# --- UI ROUTES ---
+@auth_ui_bp.route('/')
+def serve_login():
+    """Serves the login page from the templates directory."""
+    return send_from_directory(Config.TEMPLATES_DIR, 'login.html')
+
+# --- PROXY ROUTES ---
+@auth_ui_bp.route('/auth/<path:path>', methods=['GET', 'POST', 'PUT', 'DELETE', 'PATCH'])
+def auth_proxy(path):
+    """Proxies data requests to the backend Auth Service."""
+    target_url = f"{Config.AUTH_SERVICE_URL}/{path}"
+    
+    try:
+        # Use requests.request to handle dynamic methods (GET, POST, etc.)
+        resp = requests.request(
+            method=request.method,
+            url=target_url,
+            json=request.get_json(silent=True) if request.method != 'GET' else None,
+            headers={k: v for k, v in request.headers if k.lower() not in ['host', 'content-length']},
+            params=request.args,
+            timeout=5
+        )
+        return (resp.content, resp.status_code, resp.headers.items())
+    
+    except Exception as e:
+        return jsonify({"msg": "Auth Service Offline", "error": str(e)}), 503
+</file>
+
+<file path="api-gateway/routes/document_routes.py">
+
+</file>
+
+<file path="api-gateway/routes/evaluation_routes.py">
+
+</file>
+
+<file path="api-gateway/routes/group_routes.py">
+
+</file>
+
+<file path="api-gateway/routes/report_routes.py">
+
+</file>
+
+<file path="frontend/index.html">
+
+</file>
+
+<file path="frontend/static/css/style.css">
+
+</file>
+
+<file path="frontend/static/js/auth.js">
+
+</file>
+
+<file path="frontend/static/js/documents.js">
+
+</file>
+
+<file path="frontend/static/js/groups.js">
+
+</file>
+
+<file path="frontend/static/test.txt">
+Gateway Path is Working.
+</file>
+
+<file path="frontend/templates/dashboard.html">
+
+</file>
+
+<file path="frontend/templates/evaluations.html">
+
+</file>
+
+<file path="frontend/templates/login.html">
+
+</file>
+
+<file path="frontend/templates/reports.html">
+
+</file>
+
+<file path="frontend/templates/submissions.html">
+
+</file>
+
+<file path="Makefile">
+# --- Configuration Variables ---
+# Use 'bash' explicitly for complex shell commands and traps
+SHELL := /bin/bash 
+
+# List of service directories (relative to the root)
+SERVICES := \
+	api-gateway \
+	services/auth-service \
+	services/group-service \
+	services/document-service \
+	services/evaluation-service \
+	services/reporting-service \
+	services/analytics-service
+
+# Virtual environment directory name
+VENV_DIR := venv
+PYTHON := $(VENV_DIR)/bin/python
+SETUP_SCRIPT := setup.sh
+
+# --- Global Target: Default ---
+# 'make' with no arguments will display help
+.PHONY: all
+all: help
+
+# --- Target: help ---
+.PHONY: help
+help:
+	@echo "Thesis Management System (Microservices) Make Commands:"
+	@echo ""
+	@echo "  make setup     : Runs the setup script ($(SETUP_SCRIPT)) to create venv and install dependencies."
+	@echo "  make run       : Starts all microservices in the foreground. Press Ctrl+C to stop all."
+	@echo "  make stop      : Forces termination of all processes started by 'make run' (if they are still running)."
+	@echo "  make status    : Lists all currently running microservice processes."
+	@echo "  make clean     : Removes the virtual environment and all SQLite databases (DANGER!)"
+	@echo "  make venv      : Creates and activates the virtual environment (part of setup)."
+
+# --- Target: setup ---
+.PHONY: setup
+setup:
+	@echo "--- Running Setup Script ---"
+	@if [ -f "$(SETUP_SCRIPT)" ]; then \
+		chmod +x $(SETUP_SCRIPT); \
+		./$(SETUP_SCRIPT); \
+	else \
+		echo "ERROR: $(SETUP_SCRIPT) not found. Cannot proceed with setup."; \
+		exit 1; \
+	fi
+
+# --- Target: run (Start All Services) ---
+.PHONY: run
+run: $(VENV_DIR)
+	@echo "--- Starting Thesis Management System Microservices ---"
+	@echo "Activating virtual environment..."
+	@. $(VENV_DIR)/bin/activate; \
+	\
+	echo "Setting up cleanup trap..."; \
+	PIDS=(); \
+	\
+	cleanup() { \
+		echo -e "\n\n\033[33m[INFO]\033[0m Caught signal (Ctrl+C). Shutting down all services..."; \
+		if [ $${#PIDS[@]} -gt 0 ]; then \
+			kill $${PIDS[@]} 2>/dev/null; \
+		fi; \
+		sleep 1; \
+		echo -e "\033[32m[INFO]\033[0m All microservices have been stopped."; \
+		exit 0; \
+	}; \
+	\
+	trap cleanup SIGINT SIGTERM; \
+	\
+	echo -e "\n\033[34m[INFO]\033[0m Launching services..."; \
+	for service_path in $(SERVICES); do \
+		service_name=$$(basename $$service_path); \
+		if [ -f "$$service_path/app.py" ]; then \
+			$(PYTHON) "$$service_path/app.py" & \
+			PIDS+=($$!); \
+			echo -e " \033[32m[OK]\033[0m Started \033[1m$$service_name\033[0m (PID: $$!)"; \
+		else \
+			echo -e " \033[33m[SKIP]\033[0m $$service_name: app.py not found in $$service_path. Skipping."; \
+		fi; \
+	done; \
+	\
+	echo -e "\n\033[34m[INFO]\033[0m Services are running. Press \033[1mCtrl+C\033[0m to stop all services simultaneously."; \
+	wait
+
+# --- Target: status (List Running Services) ---
+.PHONY: status
+status:
+	@echo "--- Running Thesis Management System Microservices Status ---"
+	# Search for processes that match the python run command for any service
+	@ps aux | grep -E 'python.*(api-gateway|services/.*)/app.py' | grep -v grep | awk '{print "PID: "$$2" | CMD: "$$11" "$$12}'
+	@echo "------------------------------------------------------------"
+	@if [ -z "$$(ps aux | grep -E 'python.*(api-gateway|services/.*)/app.py' | grep -v grep)" ]; then \
+		echo -e "\033[33m[WARNING]\033[0m No microservice processes found running."; \
+	else \
+		echo -e "\033[32m[INFO]\033[0m Listing complete."; \
+	fi
+
+# --- Target: stop (Force Stop) ---
+.PHONY: stop
+stop:
+	@echo "--- Stopping all Python/Flask services (Force) ---"
+	pkill -f 'python.*(api-gateway|services/.*)/app.py'
+	@echo "Termination signal sent to relevant processes. Run 'make status' to verify."
+
+# --- Target: clean (Remove databases and venv) ---
+.PHONY: clean
+clean:
+	@echo "--- Cleaning Project Environment ---"
+	@echo "Removing Virtual Environment ($(VENV_DIR))..."
+	rm -rf $(VENV_DIR)
+
+	@echo "Removing SQLite Databases..."
+	find . -type f -name "*.sqlite" -delete
+	find . -type f -name "*.db" -delete
+	
+	@echo "Cleanup Complete. Run 'make setup' to start fresh."
+
+# --- Target: venv (Dependency for 'run' target) ---
+# Ensures the virtual environment exists before trying to run the services
+$(VENV_DIR):
+	@if [ ! -d "$(VENV_DIR)" ]; then \
+		echo "Virtual environment ($(VENV_DIR)) not found. Please run 'make setup' first."; \
+		exit 1; \
+	fi
+</file>
+
+<file path="run_all.bat">
+@echo off
+echo ==============================================
+echo Starting Thesis Management System (Windows CMD)
+echo ==============================================
+
+:: 1. Check for Virtual Environment
+set VENV_PATH=venv\Scripts\activate.bat
+if not exist %VENV_PATH% (
+    echo Error: Virtual environment not found. Run setup.ps1 first.
+    pause
+    exit /b
+)
+
+:: 2. Launch background services in NEW windows
+:: The "start" command is non-blocking, so these will open and the script continues.
+echo Launching background services...
+
+start "API Gateway" cmd /k "venv\Scripts\activate & python api-gateway\app.py"
+start "Group Service" cmd /k "venv\Scripts\activate & python services\group-service\app.py"
+start "Document Service" cmd /k "venv\Scripts\activate & python services\document-service\app.py"
+start "Evaluation Service" cmd /k "venv\Scripts\activate & python services\evaluation-service\app.py"
+start "Reporting Service" cmd /k "venv\Scripts\activate & python services\reporting-service\app.py"
+start "Analytics Service" cmd /k "venv\Scripts\activate & python services\analytics-service\app.py"
+
+:: 3. Launch the Auth Service in the CURRENT window
+:: This stays here so you can see and type into the Super Admin prompt.
+echo.
+echo Launching Auth Service in this window...
+echo (If this is the first run, look here for the Admin Setup Prompt)
+echo.
+
+call %VENV_PATH%
+python services/auth-service/app.py
+
+pause
+</file>
+
+<file path="run.bat">
+@echo off
+:: Check if python is in path
+python --version >nul 2>&1
+if %errorlevel% neq 0 (
+    echo Python is not installed or not in PATH.
+    pause
+    exit /b
+)
+
+:: Run the orchestrator
+python scripts/orchestrator.py
+pause
+</file>
+
+<file path="run.sh">
+#!/bin/bash
+# Check if python is installed
+if ! command -v python3 &> /dev/null
+then
+    echo "Python3 could not be found."
+    exit
+fi
+
+# Run the orchestrator
+python3 scripts/orchestrator.py
+</file>
+
+<file path="scripts/orchestrator.py">
+import os
+import sys
+import subprocess
+import platform
+import time
+
+# List of all services and their locations
+SERVICES = [
+    "services/auth-service",      # Auth must be first for the Admin Prompt
+    "api-gateway",
+    "services/group-service",
+    "services/document-service",
+    "services/evaluation-service",
+    "services/reporting-service",
+    "services/analytics-service"
+]
+
+def get_env_info():
+    """Detects OS and returns relevant paths."""
+    os_type = platform.system()
+    if os_type == "Windows":
+        return "Windows", "venv\\Scripts\\python.exe", "venv\\Scripts\\pip.exe"
+    else:
+        return "Linux", "venv/bin/python", "venv/bin/pip"
+
+def install_dependencies(pip_path):
+    """Loops through all services and installs requirements.txt."""
+    print("--- Checking/Installing Dependencies ---")
+    
+    # Root .env check
+    if not os.path.exists(".env"):
+        print("[CONFIG] Creating default .env file...")
+        with open(".env", "w") as f:
+            f.write("FLASK_ENV=development\nSECRET_KEY=changeme\nJWT_SECRET_KEY=thesis-secret-2025")
+
+    # Install requirements for every service found
+    for service in SERVICES:
+        req_path = os.path.join(service, "requirements.txt")
+        if os.path.exists(req_path):
+            print(f"[INSTALL] Installing for {service}...")
+            subprocess.check_call([pip_path, "install", "-r", req_path])
+
+def run_services(python_path):
+    """Starts all services."""
+    processes = []
+    
+    print("\n--- Launching Services ---")
+    for i, service in enumerate(SERVICES):
+        app_path = os.path.join(service, "app.py")
+        if not os.path.exists(app_path):
+            continue
+
+        # SUPER ADMIN PROMPT LOGIC:
+        # The Auth Service (index 0) is launched first. 
+        # We do NOT redirect its output so that the Super Admin terminal 
+        # prompt is visible and interactive for the user.
+        if i == 0:
+            print(f"[AUTH] Starting {service} (Waiting for potential Admin setup)...")
+            p = subprocess.Popen([python_path, app_path])
+            # We wait a few seconds to let the developer interact with the 
+            # Super Admin prompt before backgrounding other services.
+            time.sleep(3) 
+        else:
+            # Other services are ran in the background with output suppressed
+            p = subprocess.Popen([python_path, app_path], stdout=subprocess.DEVNULL)
+        
+        processes.append(p)
+        print(f"[OK] Started {os.path.basename(service)}")
+
+    print("\n" + "="*40)
+    print(" SYSTEM ONLINE (Press Ctrl+C to stop)")
+    print("="*40)
+
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print("\n[SHUTDOWN] Stopping all services...")
+        for p in processes:
+            p.terminate()
+
+if __name__ == "__main__":
+    os_name, py_path, pip_path = get_env_info()
+    print(f"OS Detected: {os_name}")
+    
+    # 1. Ensure venv exists
+    if not os.path.exists("venv"):
+        print("[VENV] Creating virtual environment...")
+        subprocess.check_call([sys.executable, "-m", "venv", "venv"])
+    
+    # 2. Install dependencies
+    install_dependencies(pip_path)
+    
+    # 3. Run all
+    run_services(py_path)
+</file>
+
+<file path="services/analytics-service/app.py">
+# services/analytics-service/app.py
+import os
+from flask import Flask, jsonify
+from flask_sqlalchemy import SQLAlchemy
+from dotenv import load_dotenv; load_dotenv()
+
+SERVICE_NAME = "Analytics Service"
+PORT = os.getenv("ANALYTICS_PORT", 5006)
+DB_FILE = "analytics.db"
+
+app = Flask(__name__)
+
+SERVICE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_DIR = os.path.join(SERVICE_DIR, "database")
+DB_PATH = os.path.join(DB_DIR, DB_FILE)
+os.makedirs(DB_DIR, exist_ok=True) 
+
+app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_PATH}"
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+db = SQLAlchemy(app)
+
+class GenericModel(db.Model):
+    __tablename__ = 'analytics_status_table'
+    id = db.Column(db.Integer, primary_key=True)
+
+@app.route('/status', methods=['GET'])
+def status():
+    return jsonify({"service": SERVICE_NAME, "status": "Running", "port": PORT, "db_status": "Initialized"})
+
+def init_db():
+    with app.app_context():
+        db.create_all()
+
+if __name__ == '__main__':
+    init_db()
+    print(f"{SERVICE_NAME} running on http://127.0.0.1:{PORT}")
+    app.run(port=PORT, debug=True, use_reloader=False)
+</file>
+
+<file path="services/analytics-service/config.py">
+
+</file>
+
+<file path="services/analytics-service/database/schema.sql">
+
+</file>
+
+<file path="services/analytics-service/README.md">
+
+</file>
+
+<file path="services/analytics-service/requirements.txt">
+Flask
+Flask-Cors
+Flask-JWT-Extended
+mysql-connector-python
+python-dotenv
+requests
+Flask-SQLAlchemy
+</file>
+
+<file path="services/auth-service/app.py">
+import os
+from flask import Flask
+from flask_cors import CORS
+from flask_jwt_extended import JWTManager
+from config import Config
+from models.user import db 
+from routes.auth_routes import auth_bp
+from database.db_utils import initialize_database, seed_roles, prompt_super_admin
+
+def create_app():
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    
+    # Initialize Extensions
+    CORS(app)
+    db.init_app(app)
+    JWTManager(app)
+
+    # Register Blueprints
+    app.register_blueprint(auth_bp)
+
+    # Modular DB Initialization & Seeding
+    initialize_database(app)
+    seed_roles(app)
+    prompt_super_admin(app) 
+
+    return app
+
+app = create_app()
+
+if __name__ == '__main__':
+    PORT = int(os.getenv("AUTH_PORT", 5001))
+    print(f"\n[SERVER] Auth Service starting on port {PORT}")
+    app.run(port=PORT, debug=True, use_reloader=False)
+</file>
+
+<file path="services/auth-service/config.py">
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+class Config:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    # Creates the absolute path to the database file
+    SQLALCHEMY_DATABASE_URI = f"sqlite:///{os.path.join(BASE_DIR, 'database', 'auth.db')}"
+    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "thesis-management-secret-2025")
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+</file>
+
+<file path="services/auth-service/database/db_utils.py">
+import os
+import getpass
+from sqlalchemy import text
+from models.user import db, Role, UserAccount
+from werkzeug.security import generate_password_hash
+
+def initialize_database(app):
+    """Creates the database folder and tables."""
+    db_dir = os.path.dirname(os.path.abspath(__file__))
+    if not os.path.exists(db_dir):
+        os.makedirs(db_dir)
+        print(f"[DB-UTILS] Created directory: {db_dir}")
+
+    with app.app_context():
+        db.create_all()
+        print("[DB-UTILS] All tables created.")
+
+def seed_roles(app):
+    """Seeds the initial roles into the database by executing a SQL file."""
+    db_dir = os.path.dirname(os.path.abspath(__file__))
+    sql_file_path = os.path.join(db_dir, 'seed_data.sql')
+
+    if not os.path.exists(sql_file_path):
+        print(f"[DB-UTILS] Warning: Seed file not found at {sql_file_path}")
+        return
+
+    with app.app_context():
+        try:
+            with open(sql_file_path, 'r') as f:
+                sql_script = f.read()
+
+            # Fix: Get the underlying raw sqlite3 connection to use executescript
+            # This allows multiple statements separated by semicolons
+            raw_conn = db.engine.raw_connection()
+            cursor = raw_conn.cursor()
+            cursor.executescript(sql_script)
+            raw_conn.commit()
+            cursor.close()
+            raw_conn.close()
+            
+            print(f"[DB-UTILS] Role seeding complete using {sql_file_path}")
+        except Exception as e:
+            print(f"[DB-UTILS] Error during seeding: {e}")
+
+def prompt_super_admin(app):
+    """Prompts terminal for Super Admin if no users exist."""
+    with app.app_context():
+        if UserAccount.query.first() is None:
+            print("\n" + "="*50)
+            print("  NO USERS DETECTED - INITIAL SETUP REQUIRED")
+            print("="*50)
+            
+            email = input("Enter Admin Email: ").strip()
+            while not email:
+                email = input("Email cannot be empty: ").strip()
+            
+            password = getpass.getpass("Enter Admin Password: ")
+            
+            try:
+                # This will now work because seeding succeeded
+                admin_role = Role.query.filter_by(role_name='admin').first()
+                
+                new_admin = UserAccount(
+                    username=email,
+                    email=email,
+                    password=generate_password_hash(password),
+                    first_name="Super",
+                    last_name="Admin",
+                    status='active'
+                )
+                
+                if admin_role:
+                    new_admin.roles.append(admin_role)
+                    print(f"[DB-UTILS] Linked user to role: {admin_role.role_name}")
+                else:
+                    print("[DB-UTILS] Warning: Admin role not found in database!")
+                
+                db.session.add(new_admin)
+                db.session.commit()
+                print("\n[SUCCESS] Super Admin account created!")
+                print("="*50 + "\n")
+            except Exception as e:
+                db.session.rollback()
+                print(f"\n[ERROR] Failed to create admin: {e}")
+</file>
+
+<file path="services/auth-service/database/schema.sql">
+CREATE TABLE user_account (
+    user_id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(50) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    first_name VARCHAR(50) NOT NULL,
+    last_name VARCHAR(50) NOT NULL,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    department_id INT,
+    status VARCHAR(10) DEFAULT 'active',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (department_id)
+        REFERENCES department(department_id)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE
+);
+
+CREATE TABLE roles (
+    role_id INT AUTO_INCREMENT PRIMARY KEY,
+    role_name VARCHAR(50) NOT NULL UNIQUE,
+    display_name VARCHAR(100) NOT NULL,
+	description TEXT,
+    is_system BOOLEAN DEFAULT FALSE,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE user_roles (
+    user_id INT NOT NULL,
+    role_id INT NOT NULL,
+    PRIMARY KEY (user_id, role_id),
+    FOREIGN KEY (user_id)
+        REFERENCES user_account(user_id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE,
+    FOREIGN KEY (role_id)
+        REFERENCES roles(role_id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+);
+
+CREATE TABLE permissions (
+    permission_id INT AUTO_INCREMENT PRIMARY KEY,
+    permission_code VARCHAR(50) NOT NULL UNIQUE,
+    permission_name VARCHAR(100) NOT NULL,
+    description TEXT,
+    module VARCHAR(50),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE role_permissions (
+    role_id INT NOT NULL,
+    permission_id INT NOT NULL,
+    PRIMARY KEY (role_id, permission_id),
+    FOREIGN KEY (role_id)
+        REFERENCES roles(role_id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE,
+    FOREIGN KEY (permission_id)
+        REFERENCES permissions(permission_id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+);
+</file>
+
+<file path="services/auth-service/database/seed_data.sql">
+-- Seed the roles table
+INSERT OR IGNORE INTO roles (role_name, display_name) VALUES ('admin', 'System Administrator');
+INSERT OR IGNORE INTO roles (role_name, display_name) VALUES ('student', 'Student');
+INSERT OR IGNORE INTO roles (role_name, display_name) VALUES ('adviser', 'Thesis Adviser');
+INSERT OR IGNORE INTO roles (role_name, display_name) VALUES ('panelist', 'Panelist');
+INSERT OR IGNORE INTO roles (role_name, display_name) VALUES ('thesis coordinator', 'Thesis Coordinator');
+INSERT OR IGNORE INTO roles (role_name, display_name) VALUES ('chairperson', 'Chairperson');
+</file>
+
+<file path="services/auth-service/models/user.py">
+from flask_sqlalchemy import SQLAlchemy
+
+db = SQLAlchemy()
+
+# Many-to-Many Link Table
+user_roles = db.Table('user_roles',
+    db.Column('user_id', db.Integer, db.ForeignKey('user_account.user_id'), primary_key=True),
+    db.Column('role_id', db.Integer, db.ForeignKey('roles.role_id'), primary_key=True)
+)
+
+class UserAccount(db.Model):
+    __tablename__ = 'user_account'
+    user_id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    username = db.Column(db.String(50), unique=True, nullable=False)
+    password = db.Column(db.String(255), nullable=False)
+    first_name = db.Column(db.String(50), nullable=False)
+    last_name = db.Column(db.String(50), nullable=False)
+    email = db.Column(db.String(100), unique=True, nullable=False)
+    status = db.Column(db.String(10), default='active')
+    course = db.Column(db.String(100), nullable=True) 
+    roles = db.relationship('Role', secondary=user_roles, backref=db.backref('users', lazy='dynamic'))
+
+class Role(db.Model):
+    __tablename__ = 'roles'
+    role_id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    role_name = db.Column(db.String(50), unique=True, nullable=False)
+    display_name = db.Column(db.String(100), nullable=False)
+</file>
+
+<file path="services/auth-service/README.md">
+
+</file>
+
+<file path="services/auth-service/requirements.txt">
+Flask
+Flask-Cors
+Flask-JWT-Extended
+mysql-connector-python
+python-dotenv
+requests
+Flask-SQLAlchemy
+</file>
+
+<file path="services/auth-service/routes/auth_routes.py">
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import create_access_token
+from werkzeug.security import generate_password_hash, check_password_hash
+from models.user import db, UserAccount, Role
+import traceback
+
+auth_bp = Blueprint('auth', __name__)
+
+@auth_bp.route('/register', methods=['POST'])
+def register():
+    data = request.get_json()
+    email = data.get('email')
+    role_requested = data.get('role', '').lower()
+    
+    print(f"\n[REGISTRATION] Received request for: {email}")
+
+    if UserAccount.query.filter_by(email=email).first():
+        print(f"[REGISTRATION] Failed: Email {email} already exists.")
+        return jsonify({"msg": "Email already exists"}), 400
+
+    name_parts = data.get('name', '').split(' ', 1)
+    f_name = name_parts[0]
+    l_name = name_parts[1] if len(name_parts) > 1 else ''
+
+    try:
+        new_user = UserAccount(
+            username=email,
+            email=email,
+            password=generate_password_hash(data.get('password')),
+            first_name=f_name,
+            last_name=l_name,
+            course=data.get('course') if role_requested == 'student' else None
+        )
+        
+        target_role = Role.query.filter_by(role_name=role_requested).first()
+        if target_role:
+            new_user.roles.append(target_role)
+            print(f"[REGISTRATION] Role '{role_requested}' linked.")
+
+        db.session.add(new_user)
+        db.session.commit()
+        print(f"[REGISTRATION] Success: User {email} saved to database.")
+        return jsonify({"msg": "User account created successfully"}), 201
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"[REGISTRATION] Critical Error: {str(e)}")
+        traceback.print_exc()
+        return jsonify({"msg": "Registration failed"}), 500
+
+@auth_bp.route('/login', methods=['POST'])
+def login():
+    data = request.get_json()
+    user = UserAccount.query.filter_by(email=data.get('email')).first()
+    
+    if user and check_password_hash(user.password, data.get('password')):
+        role_name = user.roles[0].role_name if user.roles else "user"
+        token = create_access_token(identity={"id": user.user_id, "role": role_name})
+        print(f"[LOGIN] Success: User {user.email} authenticated.")
+        return jsonify({"token": token, "role": role_name, "name": f"{user.first_name} {user.last_name}"}), 200
+    
+    print(f"[LOGIN] Failed: Invalid credentials.")
+    return jsonify({"msg": "Invalid credentials"}), 401
+
+@auth_bp.route('/status', methods=['GET'])
+def status():
+    return jsonify({"service": "Auth Service", "status": "Healthy"})
+</file>
+
+<file path="services/document-service/app.py">
+# services/document-service/app.py
+import os
+from flask import Flask, jsonify
+from flask_sqlalchemy import SQLAlchemy
+from dotenv import load_dotenv; load_dotenv()
+
+SERVICE_NAME = "Document Service"
+PORT = os.getenv("DOCUMENT_PORT", 5003)
+DB_FILE = "document.db"
+
+app = Flask(__name__)
+
+SERVICE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_DIR = os.path.join(SERVICE_DIR, "database")
+DB_PATH = os.path.join(DB_DIR, DB_FILE)
+os.makedirs(DB_DIR, exist_ok=True) 
+
+app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_PATH}"
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+db = SQLAlchemy(app)
+
+class GenericModel(db.Model):
+    __tablename__ = 'document_status_table'
+    id = db.Column(db.Integer, primary_key=True)
+
+@app.route('/status', methods=['GET'])
+def status():
+    return jsonify({"service": SERVICE_NAME, "status": "Running", "port": PORT, "db_status": "Initialized"})
+
+def init_db():
+    with app.app_context():
+        db.create_all()
+
+if __name__ == '__main__':
+    init_db()
+    print(f"{SERVICE_NAME} running on http://127.0.0.1:{PORT}")
+    app.run(port=PORT, debug=True, use_reloader=False)
+</file>
+
+<file path="services/document-service/config.py">
+
+</file>
+
+<file path="services/document-service/database/schema.sql">
+
+</file>
+
+<file path="services/document-service/models/document.py">
+
+</file>
+
+<file path="services/document-service/models/submission.py">
+
+</file>
+
+<file path="services/document-service/README.md">
+
+</file>
+
+<file path="services/document-service/requirements.txt">
+Flask
+Flask-Cors
+Flask-JWT-Extended
+mysql-connector-python
+python-dotenv
+requests
+Flask-SQLAlchemy
+</file>
+
+<file path="services/document-service/routes/upload_routes.py">
+
+</file>
+
+<file path="services/document-service/routes/version_routes.py">
+
+</file>
+
+<file path="services/document-service/routes/workflow_routes.py">
+
+</file>
+
+<file path="services/document-service/services/deadline_checker.py">
+
+</file>
+
+<file path="services/document-service/services/file_storage_service.py">
+
+</file>
+
+<file path="services/document-service/services/google_drive_service.py">
+
+</file>
+
+<file path="services/evaluation-service/app.py">
+# services/evaluation-service/app.py
+import os
+from flask import Flask, jsonify
+from flask_sqlalchemy import SQLAlchemy
+from dotenv import load_dotenv; load_dotenv()
+
+SERVICE_NAME = "Evaluation Service"
+PORT = os.getenv("EVALUATION_PORT", 5004)
+DB_FILE = "evaluation.db"
+
+app = Flask(__name__)
+
+SERVICE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_DIR = os.path.join(SERVICE_DIR, "database")
+DB_PATH = os.path.join(DB_DIR, DB_FILE)
+os.makedirs(DB_DIR, exist_ok=True) 
+
+app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_PATH}"
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+db = SQLAlchemy(app)
+
+class GenericModel(db.Model):
+    __tablename__ = 'evaluation_status_table'
+    id = db.Column(db.Integer, primary_key=True)
+
+@app.route('/status', methods=['GET'])
+def status():
+    return jsonify({"service": SERVICE_NAME, "status": "Running", "port": PORT, "db_status": "Initialized"})
+
+def init_db():
+    with app.app_context():
+        db.create_all()
+
+if __name__ == '__main__':
+    init_db()
+    print(f"{SERVICE_NAME} running on http://127.0.0.1:{PORT}")
+    app.run(port=PORT, debug=True, use_reloader=False)
+</file>
+
+<file path="services/evaluation-service/config.py">
+
+</file>
+
+<file path="services/evaluation-service/database/schema.sql">
+
+</file>
+
+<file path="services/evaluation-service/README.md">
+
+</file>
+
+<file path="services/evaluation-service/requirements.txt">
+Flask
+Flask-Cors
+Flask-JWT-Extended
+mysql-connector-python
+python-dotenv
+requests
+Flask-SQLAlchemy
+</file>
+
+<file path="services/group-service/app.py">
+# services/group-service/app.py
+import os
+from flask import Flask, jsonify
+from flask_sqlalchemy import SQLAlchemy
+from dotenv import load_dotenv; load_dotenv()
+
+SERVICE_NAME = "Group Service"
+PORT = os.getenv("GROUP_PORT", 5002)
+DB_FILE = "group.db"
+
+app = Flask(__name__)
+
+SERVICE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_DIR = os.path.join(SERVICE_DIR, "database")
+DB_PATH = os.path.join(DB_DIR, DB_FILE)
+os.makedirs(DB_DIR, exist_ok=True) 
+
+app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_PATH}"
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+db = SQLAlchemy(app)
+
+class GenericModel(db.Model):
+    __tablename__ = 'group_status_table'
+    id = db.Column(db.Integer, primary_key=True)
+
+@app.route('/status', methods=['GET'])
+def status():
+    return jsonify({"service": SERVICE_NAME, "status": "Running", "port": PORT, "db_status": "Initialized"})
+
+def init_db():
+    with app.app_context():
+        db.create_all()
+
+if __name__ == '__main__':
+    init_db()
+    print(f"{SERVICE_NAME} running on http://127.0.0.1:{PORT}")
+    app.run(port=PORT, debug=True, use_reloader=False)
+</file>
+
+<file path="services/group-service/config.py">
+
+</file>
+
+<file path="services/group-service/database/schema.sql">
+
+</file>
+
+<file path="services/group-service/README.md">
+
+</file>
+
+<file path="services/group-service/requirements.txt">
+Flask
+Flask-Cors
+Flask-JWT-Extended
+mysql-connector-python
+python-dotenv
+requests
+Flask-SQLAlchemy
+</file>
+
+<file path="services/reporting-service/app.py">
+# services/reporting-service/app.py
+import os
+from flask import Flask, jsonify
+from flask_sqlalchemy import SQLAlchemy
+from dotenv import load_dotenv; load_dotenv()
+
+SERVICE_NAME = "Reporting Service"
+PORT = os.getenv("REPORTING_PORT", 5005)
+DB_FILE = "reporting.db"
+
+app = Flask(__name__)
+
+SERVICE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_DIR = os.path.join(SERVICE_DIR, "database")
+DB_PATH = os.path.join(DB_DIR, DB_FILE)
+os.makedirs(DB_DIR, exist_ok=True) 
+
+app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_PATH}"
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+db = SQLAlchemy(app)
+
+class GenericModel(db.Model):
+    __tablename__ = 'reporting_status_table'
+    id = db.Column(db.Integer, primary_key=True)
+
+@app.route('/status', methods=['GET'])
+def status():
+    return jsonify({"service": SERVICE_NAME, "status": "Running", "port": PORT, "db_status": "Initialized"})
+
+def init_db():
+    with app.app_context():
+        db.create_all()
+
+if __name__ == '__main__':
+    init_db()
+    print(f"{SERVICE_NAME} running on http://127.0.0.1:{PORT}")
+    app.run(port=PORT, debug=True, use_reloader=False)
+</file>
+
+<file path="services/reporting-service/config.py">
+
+</file>
+
+<file path="services/reporting-service/database/schema.sql">
+
+</file>
+
+<file path="services/reporting-service/README.md">
+
+</file>
+
+<file path="services/reporting-service/requirements.txt">
+Flask
+Flask-Cors
+Flask-JWT-Extended
+mysql-connector-python
+python-dotenv
+requests
+</file>
+
+<file path="setup.ps1">
+Write-Host "======================================"
+Write-Host " Thesis Management System Setup"
+Write-Host " Flask + SQLite Microservices"
+Write-Host "======================================"
+
+# Check Python
+if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+    Write-Host "❌ Python is not installed."
+    exit 1
+}
+
+Write-Host "✅ Python found"
+
+# Create virtual environment
+Write-Host "Creating virtual environment..."
+python -m venv venv
+
+# Activate venv
+.\venv\Scripts\Activate.ps1
+
+# Upgrade pip
+python -m pip install --upgrade pip
+
+# Install API Gateway dependencies
+Write-Host "Installing API Gateway requirements..."
+pip install -r api-gateway\requirements.txt
+
+# Install service dependencies
+$services = @(
+  "auth-service",
+  "group-service",
+  "document-service",
+  "evaluation-service",
+  "reporting-service",
+  "analytics-service"
+)
+
+foreach ($service in $services) {
+    Write-Host "Installing dependencies for $service..."
+    pip install -r services\$service\requirements.txt
+}
+
+# Create .env if missing
+if (-not (Test-Path ".env")) {
+@"
+FLASK_ENV=development
+SECRET_KEY=changeme
+DATABASE_FOLDER=database
+GOOGLE_CLIENT_ID=your_client_id
+GOOGLE_CLIENT_SECRET=your_client_secret
+"@ | Out-File -Encoding UTF8 .env
+}
+
+Write-Host "======================================"
+Write-Host "✅ Setup completed successfully!"
+Write-Host "Run: .\venv\Scripts\Activate.ps1"
+Write-Host "======================================"
+</file>
+
+<file path="setup.sh">
+#!/bin/bash
+
+echo "======================================"
+echo " Thesis Management System Setup"
+echo " Flask + SQLite Microservices"
+echo "======================================"
+
+# Check Python
+if ! command -v python3 &> /dev/null
+then
+    echo "❌ Python3 is not installed."
+    exit 1
+fi
+
+echo "✅ Python found"
+
+# Create virtual environment
+echo "Creating virtual environment..."
+python3 -m venv venv
+source venv/bin/activate
+
+# Upgrade pip
+pip install --upgrade pip
+
+# Install API Gateway dependencies
+echo "Installing API Gateway requirements..."
+pip install -r api-gateway/requirements.txt
+
+# Install service dependencies
+SERVICES=(
+  auth-service
+  group-service
+  document-service
+  evaluation-service
+  reporting-service
+  analytics-service
+)
+
+for SERVICE in "${SERVICES[@]}"
+do
+  echo "Installing dependencies for $SERVICE..."
+  pip install -r services/$SERVICE/requirements.txt
+done
+
+# Create .env if missing
+if [ ! -f ".env" ]; then
+  echo "Creating .env file..."
+  cat <<EOT >> .env
+FLASK_ENV=development
+SECRET_KEY=changeme
+DATABASE_FOLDER=database
+GOOGLE_CLIENT_ID=your_client_id
+GOOGLE_CLIENT_SECRET=your_client_secret
+EOT
+fi
+
+echo "======================================"
+echo "✅ Setup completed successfully!"
+echo "Activate with: source venv/bin/activate"
+echo "======================================"
+</file>
+
+<file path="shared/auth/__init__.py">
+
+</file>
+
+<file path="shared/auth/jwt_utils.py">
+# shared/jwt_utils.py
+import jwt
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+
+def decode_jwt(token):
+    """Decodes a JWT token and returns its payload (claims)."""
+    try:
+        # Use the same secret key as the Auth Service
+        payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=["HS256"])
+        return payload
+    except jwt.ExpiredSignatureError:
+        return {"msg": "Token has expired"}
+    except jwt.InvalidTokenError:
+        return {"msg": "Invalid token"}
+    except Exception:
+        return {"msg": "Token decoding error"}
+
+def has_role(payload, required_roles):
+    """Checks if the user's role is in the list of required roles."""
+    if not payload or "role" not in payload:
+        return False
+    user_role = payload.get("role")
+    return user_role in required_roles
+</file>
+
+<file path="shared/schemas/__init__.py">
+
+</file>
+
+<file path="shared/utils/__init__.py">
+
+</file>
+
+</files>
